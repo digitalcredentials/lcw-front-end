@@ -325,6 +325,8 @@ test.describe('with a passkey', () => {
     await expect(own).toContainText('Learner Credential Wallet');
     await expect(own).toContainText('This browser');
     await expect(own.getByRole('button', { name: 'Disconnect' })).toHaveCount(0);
+    // Issue #273: the connect-code box names no other wallet product
+    await expect(page.getByLabel('Connect code')).toHaveAttribute('placeholder', 'Paste the connect code here');
   });
 
   // A remembered session reads and writes through a local replica of the
@@ -403,6 +405,9 @@ test('downloads every document unencrypted as one tar, and imports it back', asy
     await page.getByRole('button', { name: 'Download my data' }).click();
     const dialog = page.getByRole('dialog', { name: 'Download my data' });
     await expect(dialog.getByText('not encrypted')).toBeVisible();
+    // Issue #273: the description uses the words the wallet shows
+    await expect(dialog).toContainText("of what's in your wallet: your credentials and their tags, your trash, and your activity history.");
+    await expect(dialog).not.toContainText(/\bspaces?\b|\bcollections?\b/i);
     const downloading = page.waitForEvent('download', { timeout: 60_000 });
     await dialog.getByRole('button', { name: 'Download' }).click();
     const download = await downloading;

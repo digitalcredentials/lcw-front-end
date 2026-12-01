@@ -85,9 +85,25 @@ test('readDataExport finds the credentials of a download with their tags, skippi
 
 test('readDataExport refuses what is not a download of this wallet', () => {
   expect(() => readDataExport(utf8.encode('x'.repeat(2048)))).toThrow(NotAnExportError);
-  expect(() => readDataExport(packTar([{ name: 'a/b.json', bytes: json({}) }]))).toThrow(/no manifest\.json/);
-  expect(() => readDataExport(packTar([{ name: 'manifest.json', bytes: utf8.encode('{') }]))).toThrow(/could not be read/);
-  expect(() => readDataExport(packTar([{ name: 'manifest.json', bytes: json({ format: 'something-else/1' }) }]))).toThrow(/not a data download/);
+  expect(() => readDataExport(utf8.encode('x'.repeat(2048)))).toThrow('That file is not a .tar archive.');
+  // Issue #273: every other file the wallet cannot use gets one message,
+  // which does not name the manifest
+  const unusable = [
+    packTar([{ name: 'a/b.json', bytes: json({}) }]),
+    packTar([{ name: 'manifest.json', bytes: utf8.encode('{') }]),
+    packTar([{ name: 'manifest.json', bytes: json({ format: 'something-else/1' }) }]),
+    packTar([{ name: 'manifest.json', bytes: json(null) }]),
+  ];
+  for (const file of unusable) {
+    let message = '';
+    try {
+      readDataExport(file);
+    } catch (err) {
+      expect(err).toBeInstanceOf(NotAnExportError);
+      message = (err as Error).message;
+    }
+    expect(message).toBe('That file is not a data download from this wallet.');
+  }
 });
 
 test('importCredentials adds through the store, keeps what is there with its tags merged, and reports failures', async () => {

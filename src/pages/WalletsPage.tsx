@@ -283,7 +283,7 @@ export default function WalletsPage() {
           onChange={(e) => onCodeChange(e.target.value)}
           rows={3}
           spellCheck={false}
-          placeholder="freewallet-connect:…"
+          placeholder="Paste the connect code here"
           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
         />
         {codeError && (
