@@ -63,9 +63,9 @@ export default function ExportDataModal({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <p className="text-sm text-gray-600 mb-3">
-              This makes one file (a <span className="font-mono">.tar</span> archive) holding every
-              document in every one of your spaces, with a folder for each space and a folder inside
-              it for each collection. Your account records and keys are not included.
+              This makes one file (a <span className="font-mono">.tar</span> archive) of what's in your
+              wallet: your credentials and their tags, your trash, and your activity history. Your
+              account records and keys are not included.
             </p>
             <div role="note" className="mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               The documents in the file are <span className="font-semibold">not encrypted</span>.

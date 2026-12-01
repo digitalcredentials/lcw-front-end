@@ -47,7 +47,13 @@ const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 // Reads a data download: its manifest, and every credential under a
 // `private-credentials` folder with the tags the manifest lists for it. A
 // presentation stored as a document is unwrapped to its credentials.
+//
+// A file the wallet cannot use gets one of two messages: it is not a .tar
+// archive, or it is not a data download from this wallet. The second covers
+// every other case (no manifest, an unreadable one, another format), since
+// the manifest is not something the holder knows of.
 export function readDataExport(bytes: Uint8Array): DataExportContents {
+  const notADownload = () => new NotAnExportError('That file is not a data download from this wallet.')
   let files
   try {
     files = readTar(bytes)
@@ -56,16 +62,16 @@ export function readDataExport(bytes: Uint8Array): DataExportContents {
   }
   const manifestFile = files.find((file) => file.name === 'manifest.json')
   if (!manifestFile) {
-    throw new NotAnExportError('That file is not a data download from this wallet: it holds no manifest.json.')
+    throw notADownload()
   }
   let manifest: Partial<ExportManifest>
   try {
     manifest = JSON.parse(decode(manifestFile.bytes)) as Partial<ExportManifest>
   } catch {
-    throw new NotAnExportError("The file's manifest.json could not be read.")
+    throw notADownload()
   }
   if (!manifest || typeof manifest !== 'object' || manifest.format !== EXPORT_FORMAT) {
-    throw new NotAnExportError('That file is not a data download from this wallet.')
+    throw notADownload()
   }
   const byName = new Map(files.map((file) => [file.name, file.bytes]))
   const credentials: ImportableCredential[] = []
