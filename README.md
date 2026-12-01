@@ -435,16 +435,9 @@ against a store (`tests/data-import.spec.ts`, `src/lib/dataImport.ts`).
 npm run test:e2e
 ```
 
-End-to-end Playwright tests against the local stack (see the prerequisites at
-the top of `tests/e2e.spec.ts`): login, browsing, adding credentials (file,
-paste, drag, and QR images carrying JSON, a URL, or a CBOR-LD `VP1-`
-payload), verification, source view, public links with the VerifierPlus
-companion link, the unshare confirmation round trip, QR sharing with
-temporary public access, and the delete round trip into `Trash`. The Vite
-dev server is started or reused automatically. Note: if the share test fails
-mid-flow it can leave the demo credential public, which cascades into later
-runs — clear `policies/UniversityOfToronto/LCWExperience.json.json` from the
-demo space bucket to reset.
+Every Playwright spec under `tests/`. The Vite dev server is started or
+reused automatically. The specs that need a deployed wallet (below) are
+skipped unless `DEPLOYED_URL` is set.
 
 ```bash
 BADGE_CLAIM_CODE=... npm run test:claim
@@ -482,6 +475,22 @@ set. Run it after every deploy. It runs on an account of its own, made
 before the first test and deleted after the last (see
 [The account the tests run on](#the-account-the-tests-run-on)), so the
 passkey credential and the enrolled client a run adds go with the account.
+
+```bash
+DEPLOYED_URL=https://lcw-sandbox.org REGISTRATION_CODE=... npx playwright test tests/adding-sharing.spec.ts
+```
+
+The same kind of run, on an account of its own, for three areas the smoke
+tests leave out. Adding a credential: from a picked file, pasted JSON, a
+dropped file, and QR images carrying JSON, a URL or a CBOR-LD `VP1-`
+payload, with the refusals (an image with no QR code, invalid JSON, JSON
+with no credential in it). The Share dialog: sharing and taking the link
+down (the link is fetched with no authorization before and after), a
+share the server refuses, the keyboard, the QR code and Other apps. And
+the refusals at sign-in and registration: a wrong password, passwords that
+do not match, a registration code that is not valid. Each test adds a
+credential under a title of its own and deletes it, so it can run in the
+same run as `tests/deployed.spec.ts`. About five and a half minutes.
 
 ```bash
 FREEWALLET_URL=http://localhost:5174 DEPLOYED_URL=https://lcw-sandbox.org REGISTRATION_CODE=... npx playwright test tests/freewallet.spec.ts
