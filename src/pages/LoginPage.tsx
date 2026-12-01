@@ -145,11 +145,14 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <header className="text-center mb-6">
           <Brand centered />
-          <p className="mt-3 text-xs font-semibold tracking-wide text-amber-700">
-            THIS IS A SANDBOX FOR TESTING AND WILL BE RESET FREQUENTLY
-          </p>
-          <p className="mt-1 text-xs font-semibold tracking-wide text-amber-700">
-            DO NOT STORE ANYTHING YOU&#39;D LIKE TO KEEP
+          {/* The alpha notice (#194). The wording is agreed text: change it
+              only with the issue. */}
+          <p role="note" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs leading-relaxed text-amber-900">
+            <span className="font-semibold">Alpha:</span> an early test version, for testing only. Thanks for
+            helping us test it. Use the test badge, not your real credentials. We don&#39;t plan to change or
+            reset the alpha while it runs, but we may take it offline if something goes seriously wrong. When
+            the alpha ends, we delete every account and everything in it. To keep a copy, use Settings →
+            Download my data.
           </p>
         </header>
         <div className="w-full bg-white rounded-2xl shadow-md p-8">

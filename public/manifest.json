@@ -1,6 +1,6 @@
 {
-  "name": "Learner Credential Wallet (Sandbox)",
-  "short_name": "LCW Sandbox",
+  "name": "Learner Credential Wallet Alpha",
+  "short_name": "LCW Alpha",
   "icons": [
     {
       "src": "/dcc-commons-mark.png",

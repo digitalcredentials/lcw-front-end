@@ -142,6 +142,8 @@ test('My Credentials and the title link back to the list', async ({ page }) => {
       .getByRole('button', { name: 'Open' }).click();
     await expect(page.getByText('Credential Source')).toBeVisible();
 
+    // The alpha notice sits under the wallet's name on every page (#194)
+    await expect(page.getByTestId('alpha-notice')).toHaveText('Alpha: an early test version. Everything is deleted when the alpha ends.');
     // At laptop width the links show in the sidebar, with no phone Menu button
     await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
     // ...and the credential's actions stay in one row, not the phone's grid
@@ -521,6 +523,9 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: /University of Toronto/ })).toBeVisible();
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     expect(await fits()).toBe(true);
+    // The alpha notice shows in the title bar while the menu is folded (#194)
+    await expect(page.getByTestId('alpha-notice')).toBeVisible();
+    await expect(page.getByTestId('alpha-notice')).toHaveText('Alpha: an early test version. Everything is deleted when the alpha ends.');
     // The title bar spans the screen, not the laptop sidebar's 240px
     expect((await page.locator('aside').boundingBox())?.width).toBe(375);
 
