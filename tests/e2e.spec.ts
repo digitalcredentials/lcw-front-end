@@ -11,7 +11,7 @@ import { Ed25519VerificationKey } from '@interop/ed25519-verification-key';
 // committed; .env.example lists them).
 //
 // What runs today:
-// - the sandbox banner and mismatched-password tests need nothing more
+// - the mismatched-password test needs nothing more
 // - the wrong-password test needs a space server at VITE_WAS_BASE_URL,
 //   where sign-in looks the credential up
 //
@@ -48,15 +48,6 @@ async function logIn(page: Page) {
 async function openUniversityCollection(page: Page) {
   await page.getByRole('button', { name: /UniversityOfToronto/ }).click();
 }
-
-test('shows the sandbox banner on the login and registration pages', async ({ page }) => {
-  for (const path of ['/#/login', '/#/register']) {
-    await page.goto(path);
-    await expect(page.getByRole('heading', { name: 'Learner Credential Wallet' })).toBeVisible();
-    await expect(page.getByText('THIS IS A SANDBOX FOR TESTING AND WILL BE RESET FREQUENTLY')).toBeVisible();
-    await expect(page.getByText("DO NOT STORE ANYTHING YOU'D LIKE TO KEEP")).toBeVisible();
-  }
-});
 
 test('rejects a wrong password', async ({ page }) => {
   await page.goto('/');

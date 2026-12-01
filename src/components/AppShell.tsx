@@ -242,6 +242,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span className="block text-sm text-gray-500 leading-tight">
                 Learner Credential Wallet
               </span>
+              {/* The alpha notice (#194): on every page, with nothing to
+                  close it. In the top bar on a phone, so it shows while
+                  the menu is folded. */}
+              <span data-testid="alpha-notice" className="mt-1 block text-xs text-amber-800 leading-snug">
+                <span className="font-semibold">Alpha:</span> an early test version. Everything is deleted when
+                the alpha ends.
+              </span>
             </span>
           </Link>
           {/* Three lines while folded, an X while open. Its name stays "Menu"

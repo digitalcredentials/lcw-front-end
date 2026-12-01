@@ -78,11 +78,13 @@ export default function RegisterPage() {
       <div className="w-full max-w-sm">
         <header className="text-center mb-6">
           <Brand centered />
-          <p className="mt-3 text-xs font-semibold tracking-wide text-amber-700">
-            THIS IS A SANDBOX FOR TESTING AND WILL BE RESET FREQUENTLY
-          </p>
-          <p className="mt-1 text-xs font-semibold tracking-wide text-amber-700">
-            DO NOT STORE ANYTHING YOU&#39;D LIKE TO KEEP
+          {/* The alpha notice (#194). The wording is agreed text: change it
+              only with the issue. */}
+          <p role="note" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs leading-relaxed text-amber-900">
+            <span className="font-semibold">Alpha:</span> an early test version. Use the test badge, not your
+            real credentials. We don&#39;t plan to change or reset the alpha while it runs, but we may take it
+            offline if something goes seriously wrong. When the alpha ends, we delete every account and
+            everything in it.
           </p>
         </header>
         <div className="w-full bg-white rounded-2xl shadow-md p-8">
@@ -127,6 +129,11 @@ export default function RegisterPage() {
               Confirm password
             </label>
             <PasswordInput id="confirmPassword" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} />
+            {/* What the recovery code is and how long it is kept (#194) */}
+            <p className="mt-2 text-xs text-gray-500">
+              If you forget your password, we can email you a recovery code. We keep one for your account,
+              encrypted, until the alpha ends.
+            </p>
           </div>
 
           <div>
