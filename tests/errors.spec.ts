@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mapError, EncryptionError, ValidationError, PwsServerError } from '@interop/pws-client';
+// By file path, not from '@interop/pws-client': the package's main entry
+// does not load in Node (its JSON-LD dependency fails to initialise there),
+// and these two modules are not among its named entry points.
+import { EncryptionError, ValidationError, PwsServerError } from '../node_modules/@interop/pws-client/dist/errors.js';
+import { mapError } from '../node_modules/@interop/pws-client/dist/internal/mapError.js';
 import { describeError, isSessionEnded, outsideText, technicalDetail, CollectionExistsError, CredentialMissingError, IssuerError, PlainError } from '../src/lib/errors';
 
 // Node-side unit assertions over the sentence each failure gets; no browser
@@ -30,7 +34,7 @@ test('no answer on a read says the storage did not respond', () => {
   for (const error of [httpNetwork, httpTimeout, mapError(httpNetwork), mapError(httpTimeout)]) {
     expect(describeError('load-collections', error).text).toContain("Your storage didn't respond.");
   }
-  const text = "We couldn't load this collection. Your storage didn't respond. Check your connection, or try again in a few minutes.";
+  const text = "We couldn't load your credentials. Your storage didn't respond. Check your connection, or try again in a few minutes.";
   expect(describeError('load-credentials', offline()).text).toBe(text);
   expect(describeError('load-credentials', timedOut()).text).toBe(text);
   // ezcap's own fetch failure, unwrapped
