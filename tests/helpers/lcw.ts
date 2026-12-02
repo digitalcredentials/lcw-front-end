@@ -40,13 +40,10 @@ export function credentialCard(page: Page, title: string) {
 }
 
 export async function logIn(page: Page) {
-  // The test browser never has the CHAPI wallet enabled, so suppress the
-  // enable-browser-wallet prompt (same flag its "Not now" button sets) or its
-  // overlay would intercept the tests' clicks. A password sign-in offers a
-  // passkey once per account on a browser with WebAuthn; the offer is
-  // dismissed up front the way its "Not now" button does.
+  // A password sign-in offers a passkey once per account on a browser with
+  // WebAuthn; the offer is dismissed up front the way its "Not now" button
+  // does.
   await page.addInitScript((email) => {
-    sessionStorage.setItem('lcw_wallet_prompt_dismissed', 'true');
     localStorage.setItem(`lcw_passkey_offer_dismissed:${email}`, 'true');
   }, ACCOUNT_EMAIL);
   // The sign-in page by its own address: a deployment with a welcome page
@@ -84,7 +81,6 @@ export async function virtualAuthenticator(page: Page): Promise<void> {
 // continues the session as a remembered client: what the Connected wallets
 // and replica tests, and staying signed in, need.
 export async function logInWithPasskey(page: Page) {
-  await page.addInitScript(() => sessionStorage.setItem('lcw_wallet_prompt_dismissed', 'true'));
   await virtualAuthenticator(page);
   await page.goto(`${DEPLOYED_URL}/#/login`);
   await page.getByLabel('Email').fill(ACCOUNT_EMAIL);

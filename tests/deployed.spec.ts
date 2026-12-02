@@ -18,7 +18,7 @@ test.skip(!DEPLOYED_URL, 'set DEPLOYED_URL to run the deployed smoke tests');
 
 // Signing in on a browser with passkey support offers to add a passkey
 // before continuing; the suite signs in with the passphrase alone, so the
-// offer is marked dismissed for the account, as "Not now" does.
+// offer is marked dismissed for the account, as its "Not now" does.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((email) => {
     localStorage.setItem(`lcw_passkey_offer_dismissed:${email.toLowerCase()}`, 'true');
@@ -167,35 +167,64 @@ test('My Credentials and the title link back to the list', async ({ page }) => {
   }
 });
 
-test('offers the welcome credential on first open after registration', async ({ page }) => {
+test('offers the welcome credential on first open after registration, with no browser-wallet step', async ({ page }) => {
   const noise = capture(page);
   // Simulate this browser having just registered the account
   await page.addInitScript((email) => {
-    sessionStorage.setItem('lcw_wallet_prompt_dismissed', 'true');
     localStorage.setItem('lcw_welcome_pending', email);
   }, ACCOUNT_EMAIL);
+  // The issuer's email is stood in for: the wallet asks its back end for
+  // the account's grant for real, and the request that would send the email
+  // is answered here, so no email goes out
+  const notified: Record<string, unknown>[] = [];
+  await page.route('**/workflows/*/notifications', async (route) => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    notified.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ sent: true }) });
+  });
   await page.goto(`${DEPLOYED_URL}/#/login`);
   await page.getByLabel('Email').fill(ACCOUNT_EMAIL);
   await page.getByLabel('Password').fill(ACCOUNT_PASSPHRASE);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   try {
-    // The offer, with the name that goes on the credential
+    // The offer, with the name that goes on the credential. No prompt to
+    // enable the browser wallet sits over it or follows it.
     const dialog = page.getByRole('dialog', { name: 'Welcome Credential' });
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel('Name').fill('Deployed Test');
-    await dialog.getByRole('button', { name: 'Issue my credential' }).click();
-
-    // The CHAPI step explains receiving credentials from other issuers.
-    // Stop here: going further would send a real email.
-    await expect(dialog.getByText(/credentials from other issuers/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Enable Browser Wallet' })).toHaveCount(0);
 
     // The offer is still pending after a reload (nothing sent, nothing cleared)
     await page.reload();
-    await expect(page.getByRole('dialog', { name: 'Welcome Credential' })).toBeVisible();
+    await expect(dialog).toBeVisible();
 
-    // Declining clears it and the wallet is usable
+    // Issue my credential sends the email at once: the step that asked to
+    // enable the browser wallet is gone
+    await dialog.getByLabel('Name').fill('Deployed Test');
+    await dialog.getByRole('button', { name: 'Issue my credential' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 30_000 });
+    await expect(dialog).toContainText(ACCOUNT_EMAIL);
+    await expect(dialog).toContainText('choose Add to Web Wallet');
+    await expect(page.getByText(/Enable your browser wallet/)).toHaveCount(0);
+    expect(notified).toHaveLength(1);
+    expect(notified[0]).toMatchObject({ name: 'Deployed Test', email: ACCOUNT_EMAIL });
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(credentialCard(page, 'LCW Experience Badge')).toBeVisible();
+
+    // It is not offered again in this visit. Offered afresh (as at the next
+    // sign-in), declining puts it away and the wallet is usable.
+    await page.reload();
+    await expect(credentialCard(page, 'LCW Experience Badge')).toBeVisible({ timeout: 30_000 });
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.removeItem('lcw_badge_offer_dismissed'));
+    await page.reload();
+    await expect(dialog).toBeVisible();
     await page.getByRole('button', { name: 'No thanks' }).click();
-    await expect(page.getByRole('dialog', { name: 'Welcome Credential' })).toBeHidden();
+    await expect(dialog).toBeHidden();
     await expect(credentialCard(page, 'LCW Experience Badge')).toBeVisible();
   } finally {
     if (noise.length) {
@@ -245,6 +274,15 @@ test('offers to enable the browser wallet again while it shows Enabled', async (
   await page.addInitScript(() => localStorage.setItem('lcw_chapi_registered', 'true'));
   await logIn(page);
   type Polyfilled = { credentialsPolyfill?: { permissions: { request: (desc: unknown) => Promise<{ state: string }> } } };
+  // Signing in does not ask the wallet chooser's service anything: nobody is
+  // prompted to enable the browser wallet, so the service is first loaded
+  // when Settings opens and shows the state
+  await expect(page.getByRole('dialog', { name: 'Enable Browser Wallet' })).toHaveCount(0);
+  expect(await page.evaluate(() => Boolean((navigator as unknown as Polyfilled).credentialsPolyfill))).toBe(false);
+  expect(page.frames().some((frame) => frame.url().startsWith('https://authn.io'))).toBe(false);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByText('Browser wallet: Enabled')).toBeVisible();
   await page.waitForFunction(() => Boolean((navigator as unknown as Polyfilled).credentialsPolyfill));
   await page.evaluate(() => {
     const asked: unknown[] = [];
@@ -254,9 +292,6 @@ test('offers to enable the browser wallet again while it shows Enabled', async (
       return { state: 'granted' };
     };
   });
-
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText('Browser wallet: Enabled')).toBeVisible();
   await expect(page.getByText("If a website can't find your wallet, enable it again.")).toBeVisible();
   // Both actions, where there used to be Disable alone
   await expect(page.getByRole('button', { name: 'Disable browser wallet' })).toBeVisible();
@@ -266,6 +301,96 @@ test('offers to enable the browser wallet again while it shows Enabled', async (
   expect(await page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ name: 'credentialhandler' }]);
   await expect(page.getByText('Browser wallet: Enabled')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+// A claim link (src/lib/claimLink.ts): an issuer's page sends the person to
+// the wallet, which collects the credential itself, in the same window, and
+// ends in the list. The issuer is stood in for here, at an address of its
+// own; the wallet, its sign-in and its storage are the deployed ones.
+test('a claim link collects a credential in this window and ends in the wallet', async ({ page }) => {
+  const title = `Linked ${Date.now().toString(36)}`;
+  const credential = JSON.parse((await titled(title)).toString());
+  // The presentations the wallet sent the issuer
+  const presented: { holder?: string; proof?: { challenge?: string; domain?: string; proofPurpose?: string } }[] = [];
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+  await page.route('https://issuer-api.test/exchanges/*', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    const body = (request.postDataJSON() ?? {}) as { verifiablePresentation?: (typeof presented)[number] };
+    if (!body.verifiablePresentation) {
+      // The exchange's first answer: what to prove. One exchange makes its
+      // request out to another site than its own.
+      const domain = request.url().endsWith('/elsewhere') ? 'https://another-site.test' : 'https://issuer-api.test';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: cors,
+        body: JSON.stringify({
+          verifiablePresentationRequest: { query: [{ type: 'DIDAuthentication', acceptedMethods: [{ method: 'web' }, { method: 'key' }] }], challenge: 'challenge-123', domain },
+        }),
+      });
+      return;
+    }
+    presented.push(body.verifiablePresentation);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: cors,
+      body: JSON.stringify({ verifiablePresentation: { '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiablePresentation'], verifiableCredential: [credential] } }),
+    });
+  });
+  // The link an issuer's page makes: the Learner Credential Wallet app's parameters
+  const link = (exchange: string) =>
+    `${DEPLOYED_URL}/#/request?issuer=${encodeURIComponent('https://issuer.test')}&vc_request_url=${encodeURIComponent(`https://issuer-api.test/exchanges/${exchange}`)}&challenge=from-the-link&auth_type=bearer`;
+
+  // The page asks first, naming where the link says it is from and the
+  // address the wallet would contact; nothing is contacted before Continue
+  await page.goto(link('elsewhere'));
+  await expect(page.getByRole('heading', { name: 'Add a credential to your wallet?' })).toBeVisible();
+  await expect(page.getByText('issuer.test sent you here to collect a credential.')).toBeVisible();
+  await expect(page.getByTestId('exchange-host')).toHaveText('issuer-api.test');
+  expect(presented).toHaveLength(0);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  // This window has no session, so it confirms who is there, as the wallet
+  // chooser's window does
+  await page.getByLabel('Email').fill(ACCOUNT_EMAIL);
+  await page.getByLabel('Password').fill(ACCOUNT_PASSPHRASE);
+  await page.getByRole('button', { name: 'Continue with password' }).click();
+
+  // An exchange whose request is made out to another site is refused: the
+  // wallet signs only for the site the link had it contact
+  await expect(page.getByRole('alert')).toHaveText(
+    "The issuer's request names a different site than the one it came from, so we stopped. Go back to the issuer's page and try again.",
+    { timeout: 60_000 },
+  );
+  expect(presented).toHaveLength(0);
+
+  // Another link in the same window, now signed in: straight to collecting
+  await page.goto(link('1'));
+  await expect(page.getByRole('heading', { name: 'Add a credential to your wallet?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText(`You received ${title}`)).toBeVisible({ timeout: 60_000 });
+  // The wallet proved the account's did:key, for the challenge and the site
+  // the exchange named (not the link's challenge, which is the app's)
+  expect(presented).toHaveLength(1);
+  expect(presented[0].holder).toMatch(/^did:key:/);
+  expect(presented[0].proof).toMatchObject({ challenge: 'challenge-123', domain: 'https://issuer-api.test', proofPurpose: 'authentication' });
+
+  // Save, and the person is in the wallet, which says what was added
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/#\/files$/, { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'My Credentials' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: `Added to your wallet: ${title}.` })).toBeVisible();
+  await expect(credentialCard(page, title)).toBeVisible({ timeout: 30_000 });
+  // Nobody is asked to enable the browser wallet on arriving
+  await expect(page.getByRole('dialog', { name: 'Enable Browser Wallet' })).toHaveCount(0);
+
+  await trashCard(page, title);
+  await discardFromTrash(page, [title]);
 });
 
 test('the register page asks about news and updates, unticked', async ({ page }) => {

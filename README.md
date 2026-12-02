@@ -175,7 +175,8 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
   `did:key` form, which the server requires, before the Space is promoted.
   On the first open after registering, the
   wallet offers to issue a **welcome credential** (the test issuer's LCW
-  Alpha Testing Badge) and, in the same flow, to enable the browser wallet
+  Alpha Testing Badge): the issuer emails a claim link, whose page opens
+  this wallet with a claim link of its own (see Claim links below)
   (`src/lib/welcome.ts`, the dialog in `src/components/AppShell.tsx`). The
   offer is made again at every sign-in for as long as the wallet holds no
   credential ("Your Alpha Testing Badge is still available for
@@ -325,10 +326,32 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
   A file that is not a tar, or carries no `lcw-data-export/1` manifest, is
   refused with a sentence saying so. Other collections in the file
   (activity entries, Trash records) are not imported.
+- **Claim links** (`src/lib/claimLink.ts`, `src/pages/RequestPage.tsx`):
+  an issuer's page sends the person to
+  `#/request?issuer=…&vc_request_url=…&challenge=…&auth_type=bearer`, the
+  Learner Credential Wallet app's request link's parameters, in the same
+  window. The wallet says where it would collect the credential from and
+  asks, confirms who is there (the window's own sign-in, a passkey or the
+  password), runs the VC API exchange at `vc_request_url` itself, shows
+  what was issued with its tags, saves, and opens the list, which says
+  what was added. There is no wallet chooser and no second window, so it
+  works where those do not (a mail app's own browser, for one), the wallet
+  chooser's service is never loaded, and the person ends up in their
+  wallet. Nothing in a link is trusted: the wallet contacts nothing before
+  the person continues, takes the challenge from the exchange (the link's
+  `challenge` and `auth_type` are the app's, unused here), and signs only
+  for the site it is talking to, refusing an exchange whose request names
+  another site as its `domain`. This is the way our own issuer pages add a
+  credential; the wallet chooser below is their second choice and the way
+  other sites reach the wallet.
 - **CHAPI** (`src/chapi/`, `src/lib/claim.ts`, `src/lib/claimed.ts`, `src/lib/present.ts`,
   `src/lib/chapi.ts`): **Settings → Enable browser wallet** registers the
-  wallet with the [authn.io](https://authn.io) mediator (a once-per-session
-  prompt also offers it when the wallet opens unregistered). While Settings
+  wallet with the [authn.io](https://authn.io) mediator. The wallet does
+  not ask anyone to enable it: an issuer page that names the wallet to the
+  chooser has it listed, and enabled on being chosen, whether or not it
+  was enabled before. The mediator is loaded into the wallet's page only
+  when Settings opens and shows the state (and in the chooser's own
+  window), not at sign-in. While Settings
   shows the browser wallet Enabled it also offers **Enable browser wallet
   again**: the wallet cannot always see whether the browser still holds the
   registration (in Safari it goes by its own note of having enabled it,
@@ -452,6 +475,8 @@ interpretation of verifier-core results for the pre-share check
 reader and layout (`src/lib/tar.ts`, `src/lib/dataExport.ts`), and the
 data import's tar reader, download reader (tags included) and adding
 against a store (`tests/data-import.spec.ts`, `src/lib/dataImport.ts`).
+`tests/claim-link.spec.ts` checks what a claim link must carry and the
+first steps of the page it opens, which need no account.
 
 ```bash
 npm run test:e2e
@@ -480,10 +505,15 @@ DEPLOYED_URL=https://lcw-sandbox.org REGISTRATION_CODE=... npx playwright test t
 Opt-in smoke tests against a deployed instance: login and the credentials
 list with its tags, opening and verifying a credential,
 sharing to LinkedIn, the My Credentials and title navigation resets, the
-welcome-credential dialog, the sign-in credentials
+welcome-credential dialog (which sends the email with no step about the
+browser wallet; the issuer's notification is stood in for, so no email goes
+out), the sign-in credentials
 page, the offer under Settings to enable the browser wallet again while it
 shows Enabled (the test answers the permission request in place of the
-wallet chooser, which is another site's window), a passkey added at sign-in that keeps the browser signed in until it
+wallet chooser, which is another site's window; it also checks that signing
+in loads nothing from the chooser's service), a claim link collecting a
+credential in the same window and ending in the list (the issuer is stood
+in for; an exchange that names another site is refused), a passkey added at sign-in that keeps the browser signed in until it
 is forgotten (a virtual authenticator with the PRF extension, through the
 Chrome DevTools Protocol), the Connected wallets page listing that
 browser, the local replica keeping that browser's list in step with the

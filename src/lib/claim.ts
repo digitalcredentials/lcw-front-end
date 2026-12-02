@@ -10,6 +10,14 @@ import { claimedCredentials } from './claimed'
 
 const documentLoader = securityLoader().build()
 
+const originOf = (address: unknown): string | null => {
+  try {
+    return typeof address === 'string' ? new URL(address).origin : null
+  } catch {
+    return null
+  }
+}
+
 export interface ClaimResult {
   // The issued credentials (what gets stored): one, or several when the
   // issuer issues more than one in the exchange
@@ -30,7 +38,12 @@ export interface ClaimResult {
 //      with a passkey (src/lib/identity/holderChoice.ts)
 //   3. sign a DIDAuth presentation with it and POST it back
 //   4. receive the issued credentials (one or several), bound to that DID
-export async function runExchange(exchangeUrl: string): Promise<ClaimResult> {
+//
+// `ownDomainOnly` is for an exchange whose address came in a link, with no
+// wallet chooser vouching for the page that asked: the wallet then signs
+// only for the site it is talking to, so an address in a link cannot have
+// it sign a proof made out to some other site.
+export async function runExchange(exchangeUrl: string, { ownDomainOnly = false }: { ownDomainOnly?: boolean } = {}): Promise<ClaimResult> {
   const session = await getSessionWASClient()
   const account = getSession()
   if (!session || !account) {
@@ -53,6 +66,10 @@ export async function runExchange(exchangeUrl: string): Promise<ClaimResult> {
     // The message stays plain; the request itself is kept for diagnosis
     console.warn('Exchange request is missing its challenge or domain:', vpr)
     throw new PlainError("The issuer's request was incomplete, so we couldn't collect the credential. Go back to the issuer's page and try again.")
+  }
+  if (ownDomainOnly && originOf(vpr.domain) !== originOf(exchangeUrl)) {
+    console.warn('Exchange request names another site as its domain:', vpr.domain, 'from', exchangeUrl)
+    throw new PlainError("The issuer's request names a different site than the one it came from, so we stopped. Go back to the issuer's page and try again.")
   }
 
   // 2. The holder DID and its signer: the account's did:key wherever the

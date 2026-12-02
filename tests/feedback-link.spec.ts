@@ -30,8 +30,6 @@ const WELCOME_URL = process.env.VITE_WELCOME_URL ?? '';
 // computer's width unless the test sets a phone's
 async function showShell(page: Page, viewport = { width: 1280, height: 800 }) {
   await page.setViewportSize(viewport);
-  // The enable-browser-wallet prompt would cover the sidebar
-  await page.addInitScript(() => sessionStorage.setItem('lcw_wallet_prompt_dismissed', 'true'));
   await page.goto('/#/login');
   await page.evaluate(async () => (await import('/tests/harness/shell.tsx')).show());
 }

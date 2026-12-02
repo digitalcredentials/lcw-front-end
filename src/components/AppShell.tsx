@@ -47,26 +47,22 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  // Shown when the wallet opens while the browser wallet is not enabled; at
-  // most once per tab session
-  const [enablePromptOpen, setEnablePromptOpen] = useState(false);
-  const [promptBusy, setPromptBusy] = useState(false);
-  const [promptError, setPromptError] = useState<Failure | null>(null);
-
   // The welcome-credential flow, offered on the first open after this
   // browser registered the account, and again at every sign-in for as long
   // as the wallet holds no credential (the reminder): offer (name entry) ->
-  // chapi (enable the browser wallet, skipped when already enabled) ->
   // sending -> sent. Declining it, or sending the email, puts it away until
-  // the next sign-in.
-  const [welcomeStep, setWelcomeStep] = useState<'offer' | 'chapi' | 'sending' | 'sent' | null>(null);
+  // the next sign-in. It does not ask to enable the browser wallet: the
+  // emailed link's page opens this wallet directly, and the wallet chooser
+  // is that page's second choice, which lists this wallet enabled or not.
+  const [welcomeStep, setWelcomeStep] = useState<'offer' | 'sending' | 'sent' | null>(null);
   const [welcomeReminder, setWelcomeReminder] = useState(false);
   const [welcomeName, setWelcomeName] = useState('');
   const [welcomeError, setWelcomeError] = useState<Failure | null>(null);
 
-  // Queried at mount AND every time Settings opens: the mount-time query can
-  // race the CHAPI mediator's setup and mis-report, so opening the menu
-  // re-checks the real permission state.
+  // Whether the browser wallet is enabled, asked each time Settings opens
+  // and not before: the wallet does not prompt anyone to enable it, so
+  // nothing needs the answer at sign-in, and asking loads the wallet
+  // chooser's service (authn.io) into the page.
   function refreshWalletState() {
     return isWalletEnabled()
       .then((enabled) => {
@@ -80,8 +76,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    // A pending welcome flow replaces the generic enable-wallet prompt: its
-    // own CHAPI step covers enabling.
+    if (settingsOpen) {
+      void refreshWalletState();
+    }
+  }, [settingsOpen]);
+
+  useEffect(() => {
     // No offer in this visit once it was put away, and none at all once the
     // account has collected as many badges as it may
     const dismissed = isBadgeOfferDismissed() || badgeUnavailable();
@@ -91,18 +91,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
     // Not the first open: the offer is made again while the wallet is empty
     const reminding = welcomePending || dismissed ? Promise.resolve(false) : walletHoldsNoCredential();
-    void Promise.all([refreshWalletState(), reminding]).then(([enabled, remind]) => {
+    void reminding.then((remind) => {
       if (remind) {
         setWelcomeReminder(true);
         setWelcomeStep('offer');
-        return;
-      }
-      // Only a definitive "not enabled" prompts; a failed query does not
-      if (!welcomePending && enabled === false && !sessionStorage.getItem('lcw_wallet_prompt_dismissed')) {
-        setEnablePromptOpen(true);
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Emails the claim link through the test issuer, then confirms in-wallet.
@@ -124,27 +118,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  // The offer was accepted: ask about CHAPI unless the browser wallet is
-  // already enabled, in which case there is nothing to ask.
+  // The offer was accepted: the email goes out
   function acceptWelcomeOffer() {
-    if (walletState === 'enabled') {
-      void sendWelcomeCredential();
-    } else {
-      setWelcomeError(null);
-      setWelcomeStep('chapi');
-    }
-  }
-
-  async function enableWalletForWelcome() {
-    setWelcomeError(null);
-    try {
-      await registerWallet();
-      setWalletState('enabled');
-    } catch (err) {
-      setWelcomeError(describeError('enable-wallet', err));
-      return;
-    }
-    await sendWelcomeCredential();
+    void sendWelcomeCredential();
   }
 
   // Declined for now: it is offered again at the next sign-in, for as long
@@ -155,32 +131,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     setWelcomeStep(null);
   }
 
-  function dismissEnablePrompt() {
-    sessionStorage.setItem('lcw_wallet_prompt_dismissed', 'true');
-    setEnablePromptOpen(false);
-  }
-
-  async function enableFromPrompt() {
-    setPromptBusy(true);
-    setPromptError(null);
-    try {
-      await registerWallet();
-      setWalletState('enabled');
-      dismissEnablePrompt();
-    } catch (err) {
-      setPromptError(describeError('enable-wallet', err));
-    } finally {
-      setPromptBusy(false);
-    }
-  }
-
   function toggleSettings() {
-    setSettingsOpen((open) => {
-      if (!open) {
-        refreshWalletState();
-      }
-      return !open;
-    });
+    setSettingsOpen((open) => !open);
   }
 
   async function toggleBrowserWallet() {
@@ -501,42 +453,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </form>
             )}
 
-            {welcomeStep === 'chapi' && (
-              <>
-                <h2 className="text-lg font-semibold text-gray-800 mb-2">
-                  Enable your browser wallet?
-                </h2>
-                <p className="text-sm text-gray-600 mb-3">
-                  Claiming your welcome credential happens through your
-                  browser, so we would like to register this wallet with it
-                  (CHAPI). That also lets you receive credentials from other
-                  issuers&#39; websites, not just ours.
-                </p>
-                <p className="text-sm text-gray-600 mb-4">
-                  You can enable or disable this at any time under Settings.
-                </p>
-                {welcomeError && (
-                  <div role="alert" className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                    <FailureText failure={welcomeError} />
-                  </div>
-                )}
-                <div className="flex justify-end gap-2">
-                  <button
-                    onClick={() => void sendWelcomeCredential()}
-                    className="border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-sm rounded-lg px-4 py-2 transition-colors"
-                  >
-                    Skip for now
-                  </button>
-                  <button
-                    onClick={() => void enableWalletForWelcome()}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-lg px-4 py-2 transition-colors"
-                  >
-                    Enable browser wallet
-                  </button>
-                </div>
-              </>
-            )}
-
             {welcomeStep === 'sending' && (
               <p className="text-sm text-gray-600 py-4 text-center">
                 Sending your welcome credential email…
@@ -551,8 +467,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 <p className="text-sm text-gray-600 mb-5">
                   We have emailed a claim link for your welcome credential to{' '}
                   <span className="font-medium text-gray-800">{getEmail()}</span>.
-                  Open the link and click <span className="font-medium">Add to Wallet</span> to
-                  claim it into this wallet.
+                  Open the link and choose <span className="font-medium">Add to Web Wallet</span> to
+                  add it to this wallet.
                 </p>
                 <div className="flex justify-end">
                   <button
@@ -568,7 +484,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* Shown once per tab session when the browser wallet is not enabled */}
       {exportOpen && <ExportDataModal onClose={() => setExportOpen(false)} />}
       {importOpen && (
         <ImportDataModal
@@ -579,56 +494,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
             navigate('/files');
           }}
         />
-      )}
-
-      {enablePromptOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center px-4"
-          onClick={dismissEnablePrompt}
-        >
-          <div
-            role="dialog"
-            aria-label="Enable Browser Wallet"
-            className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold text-gray-800 mb-2">
-              Enable your browser wallet?
-            </h2>
-            <p className="text-sm text-gray-600 mb-3">
-              Your browser wallet is not enabled. Enabling it registers this
-              wallet with your browser, so that when an issuer offers you a
-              credential or a verifier asks for one, your browser can hand the
-              request to this wallet.
-            </p>
-            <p className="text-sm text-gray-600 mb-5">
-              Without it, claiming and sharing credentials through other
-              websites will not work. You can enable or disable it at any time
-              under Settings.
-            </p>
-            {promptError && (
-              <div role="alert" className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                <FailureText failure={promptError} />
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={dismissEnablePrompt}
-                disabled={promptBusy}
-                className="border border-gray-300 hover:bg-gray-50 disabled:opacity-60 text-gray-700 font-medium text-sm rounded-lg px-4 py-2 transition-colors"
-              >
-                Not now
-              </button>
-              <button
-                onClick={enableFromPrompt}
-                disabled={promptBusy}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-medium text-sm rounded-lg px-4 py-2 transition-colors"
-              >
-                {promptBusy ? 'Working…' : 'Enable browser wallet'}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

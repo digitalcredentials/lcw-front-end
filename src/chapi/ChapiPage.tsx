@@ -6,9 +6,8 @@ import { runExchange, saveCredential, type ClaimResult } from '../lib/claim';
 import { listed, saveClaimed, sharedSuggestion } from '../lib/claimed';
 import { getSessionWASClient } from '../lib/was';
 import { isAuthenticated } from '../lib/auth';
-import { loginWithPassphrase, loginWithPasskey, passkeySupported, setSession } from '../lib/identity';
-import { identityConfig } from '../lib/identity/config';
-import PasswordInput from '../components/PasswordInput';
+import ConfirmSignIn from '../components/ConfirmSignIn';
+import ReceivedCredentials from '../components/ReceivedCredentials';
 import LoadingLabel from '../components/LoadingLabel';
 import { normalizeTags } from '../lib/credentials';
 import { parsePresentationRequest, matchesAnyExample, type ParsedPresentationRequest } from '../lib/vpRequest';
@@ -346,10 +345,8 @@ export default function ChapiPage() {
     }
   }
 
-  // What was just received, for the save step: the credentials, and the
-  // issuer named on them
+  // What was just received, for the save step
   const received = phase.step === 'choose' ? phase.claim.credentials : [];
-  const receivedFrom = received.length ? issuerName(received[0]) : null;
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
@@ -359,7 +356,7 @@ export default function ChapiPage() {
         {phase.step === 'starting' && <p className="text-sm"><LoadingLabel label="Waiting for the credential request…" /></p>}
 
         {phase.step === 'not-signed-in' && (
-          <PopupSignIn purpose={requestRef.current ? 'share' : 'save'} onSignedIn={resumeAfterSignIn} onCancel={cancel} />
+          <ConfirmSignIn purpose={requestRef.current ? 'share' : 'save'} onSignedIn={resumeAfterSignIn} onCancel={cancel} />
         )}
 
         {phase.step === 'claiming' && (
@@ -369,63 +366,18 @@ export default function ChapiPage() {
         )}
 
         {phase.step === 'choose' && (
-          <div className="space-y-4">
-            {received.length === 1 ? (
-              <p className="text-sm text-gray-600">
-                You received <span className="font-medium text-gray-800">{credentialName(received[0])}</span>
-                {receivedFrom ? ` from ${receivedFrom}` : ''}.
-              </p>
-            ) : (
-              <div className="text-sm text-gray-600">
-                <p>
-                  You received {received.length} credentials{receivedFrom ? ` from ${receivedFrom}` : ''}:
-                </p>
-                <ul className="mt-1 list-disc pl-5" data-testid="received-credentials">
-                  {received.map((credential, index) => (
-                    <li key={index} className="font-medium text-gray-800">
-                      {credentialName(credential)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div>
-              <label htmlFor="tags" className="block text-sm font-medium text-gray-700 mb-1">
-                Tags
-              </label>
-              <input
-                id="tags"
-                type="text"
-                value={tagsDraft}
-                onChange={(e) => {
-                  setTagsDraft(e.target.value);
-                  setSaveError(null);
-                }}
-                placeholder="e.g. Degrees, University of Toronto"
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-              <p className="mt-1 text-xs text-gray-500">
-                Separate tags with commas. {received.length > 1 ? 'They go on each credential. ' : ''}You can change them later in the wallet.
-              </p>
-            </div>
-            {saveError && (
-              <div role="alert" className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                <FailureText failure={saveError} />
-              </div>
-            )}
-            <div className="flex gap-2">
-              <button onClick={cancel} className="flex-1 border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-sm rounded-lg px-4 py-2">
-                Cancel
-              </button>
-              <button
-                onClick={save}
-                disabled={saving}
-                className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-medium text-sm rounded-lg px-4 py-2"
-              >
-                {saving ? 'Saving…' : received.length > 1 ? `Save ${received.length} credentials` : 'Save'}
-              </button>
-            </div>
-          </div>
+          <ReceivedCredentials
+            credentials={received}
+            tags={tagsDraft}
+            onTagsChange={(value) => {
+              setTagsDraft(value);
+              setSaveError(null);
+            }}
+            saving={saving}
+            error={saveError}
+            onCancel={cancel}
+            onSave={save}
+          />
         )}
 
         {phase.step === 'saved' && (
@@ -582,104 +534,5 @@ export default function ChapiPage() {
         )}
       </div>
     </div>
-  );
-}
-
-// The popup's own sign-in: this window holds no session of the wallet's
-// (sessionStorage is per window), so the user confirms who they are here,
-// with a passkey or the same email and password, and the waiting flow
-// resumes. The person is usually signed in to the wallet in another tab, so
-// the wording says what the step is for (nobody else can add to, or share
-// from, a wallet left open) instead of asking them to "sign in".
-function PopupSignIn({ purpose, onSignedIn, onCancel }: { purpose: 'save' | 'share'; onSignedIn: () => Promise<void>; onCancel: () => void }) {
-  const withPasskey = passkeySupported();
-  const why =
-    purpose === 'save'
-      ? "To keep your wallet safe, confirm it's you before this credential is saved."
-      : "To keep your wallet safe, confirm it's you before your credentials are shared.";
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const session = await loginWithPassphrase({ email, passphrase: password, config: identityConfig() });
-      setSession(session);
-      await onSignedIn();
-    } catch (err) {
-      const status = (err as { status?: number }).status;
-      setError(status === 400 || status === 401 ? 'Invalid email or password.' : "We couldn't confirm it's you. Please try again.");
-      setLoading(false);
-    }
-  }
-
-  async function handlePasskey() {
-    setError('');
-    setLoading(true);
-    try {
-      setSession(await loginWithPasskey({ config: identityConfig() }));
-      await onSignedIn();
-    } catch (err) {
-      console.error('Passkey sign-in failed:', err);
-      setError("We couldn't confirm it's you with a passkey. Please try again.");
-      setLoading(false);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-      <h2 className="text-base font-semibold text-gray-800">{withPasskey ? 'Approve with your passkey' : "Confirm it's you"}</h2>
-      <p className="text-sm text-gray-700">{why}</p>
-      {withPasskey && (
-        <>
-          <button
-            type="button"
-            onClick={handlePasskey}
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-medium text-sm rounded-lg px-4 py-2"
-          >
-            Continue with passkey
-          </button>
-          <p className="pt-2 text-sm text-gray-600">No passkey on this browser? Use your password.</p>
-        </>
-      )}
-      <div>
-        <label htmlFor="chapi-email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-        <input
-          id="chapi-email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-        />
-      </div>
-      <div>
-        <label htmlFor="chapi-password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-        <PasswordInput id="chapi-password" autoComplete="current-password" value={password} onChange={setPassword} />
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
-      )}
-      <button
-        type="submit"
-        disabled={loading}
-        className={
-          withPasskey
-            ? 'w-full border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-sm rounded-lg px-4 py-2'
-            : 'w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-medium text-sm rounded-lg px-4 py-2'
-        }
-      >
-        {loading ? 'Confirming…' : 'Continue with password'}
-      </button>
-      <button type="button" onClick={onCancel} className="w-full border border-gray-300 hover:bg-gray-50 text-gray-700 font-medium text-sm rounded-lg px-4 py-2">
-        Close
-      </button>
-    </form>
   );
 }

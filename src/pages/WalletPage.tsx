@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { listed } from '../lib/claimed';
 import { getToken, clearToken } from '../lib/auth';
 import AppShell from '../components/AppShell';
 import LoadingLabel from '../components/LoadingLabel';
@@ -390,6 +391,10 @@ export default function WalletPage() {
   }, [viewingCredential]);
 
   const detailOpen = viewing?.mode === 'detail';
+  // The names a claim link's page passed along with its arrival here. They
+  // belong to that arrival: any later navigation here carries none.
+  const arrivedWith = (location.state as { added?: unknown } | null)?.added;
+  const added = Array.isArray(arrivedWith) && arrivedWith.length > 0 && arrivedWith.every((name) => typeof name === 'string') ? (arrivedWith as string[]) : null;
   const titleOf = (card: Card) => card.summary?.title ?? card.id;
   const isEmpty = !loading && !error && credentials !== null && shown.length === 0;
 
@@ -412,6 +417,14 @@ export default function WalletPage() {
             </button>
           )}
         </div>
+
+        {/* What a claim link's page just added (src/pages/RequestPage.tsx),
+            which sends the person here once the credentials are saved */}
+        {added && !detailOpen && view === 'credentials' && (
+          <p role="status" className="mb-4 text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+            Added to your wallet: {listed(added)}.
+          </p>
+        )}
 
         {/* The filter bar: one chip per tag in use, Untagged, and Trash */}
         {!detailOpen && credentials !== null && (tags.length > 0 || untaggedCount > 0 || trash.length > 0) && (
