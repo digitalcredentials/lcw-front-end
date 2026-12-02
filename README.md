@@ -60,9 +60,10 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
   the account Space and nothing else (creating a Space under the account is
   a request to the account Space, so it can add a sign-in method): it signs
   in to the back end (`POST /login`, which verifies the annex against the
-  account document), claims credentials with a fresh `did:key`, and presents the
-  account's own DIDs unsigned (signing a presentation as the account needs
-  a passkey). A **remembered session**, from a passkey, signs as the
+  account document), and cannot sign as the account: it claims and presents
+  with the account's `did:key`, as every session does where an issuer takes
+  one (see CHAPI below), and cannot claim from an issuer that takes only
+  the account's own DIDs. A **remembered session**, from a passkey, signs as the
   account itself and reaches every Space. It holds a client key record in
   IndexedDB (`lcw-session`), sealed to the passkey's unlock key; the first
   passkey sign-in on a browser enrolls that browser's client key in the
@@ -339,14 +340,22 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
   entry rendering `src/chapi/ChapiPage.tsx`), which runs the
   [VC API exchange](https://www.w3.org/TR/vcalm-1.0/#workflows-and-exchanges):
   the holder DID is chosen from the issuer's `acceptedMethods`
-  (`src/lib/identity/holder.ts`): the account's `did:webvh` when accepted,
-  else its `did:web` projection (`did:web:{id domain}:{space id}`, the same
-  document published as `id/did.json` beside the log and served by the
-  identity domain, which any did:web resolver reads), else a fresh `did:key`
-  stored in the space's encrypted `dids` collection. The session's key signs
-  the DIDAuth presentation for an account DID, and later any credential of
-  the account can present what was bound to it; a `did:key` credential is
-  presented with its stored key. The issued credential is saved in the
+  (`src/lib/identity/holderChoice.ts`). Where the issuer takes a `did:key`
+  (or names no methods) it is the account's own `did:key`: one key for the
+  account, made at its first claim and stored in the space's encrypted
+  `dids` collection (`src/lib/holderKey.ts`), used for every claim whatever
+  the session. Every credential is then issued to the one identifier, and
+  any session can prove it, since a password session and a passkey session
+  both read the key from the Space. (Before, a password session made a new
+  `did:key` for each claim and a passkey session claimed as the account's
+  DID; a presentation proves one identifier, so credentials from two claims
+  could not be proven together.) Where the issuer takes no `did:key`, the
+  holder is the account's `did:webvh` when accepted, else its `did:web`
+  projection (`did:web:{id domain}:{space id}`, the same document published
+  as `id/did.json` beside the log and served by the identity domain, which
+  any did:web resolver reads), signed by the session's key; only a session
+  opened with a passkey signs as the account, so a password session is told
+  it cannot claim from such an issuer. The issued credential is saved in the
   account's `private-credentials` with the tags the user types, pre-filled
   with the category its type suggests. An issuer may issue several
   credentials in one exchange, all bound to the one holder DID: the save
@@ -354,7 +363,13 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
   (`src/lib/claimed.ts`). An incoming
   **verifiable presentation request** from a verifier site shows what is being
   asked for, lets the user pick credentials, verifies them first (warn-only),
-  and answers with a signed presentation. The companion issuer lives in
+  and answers with a signed presentation (`src/lib/present.ts`). The wallet
+  signs it once, as one holder: of the selected credentials' identifiers it
+  can sign for (the account's `did:key`, a `did:key` from an earlier claim,
+  or the account's own DID in a passkey session), the one the most of them
+  were issued to. A selected credential issued to another identifier goes
+  in the presentation unproven, and the same warning step names it before
+  anything is sent. The companion issuer lives in
   [aws-lambda-issuer](https://github.com/digitalcredentials/aws-lambda-issuer).
 - **Plugins** (`src/plugins/`): a plugin is a React component, bundled into
   the wallet from an npm package or a repository's `release` branch, that receives a
@@ -613,9 +628,17 @@ sign-in methods, adds a stand-in passkey credential, signs in with it as
 a remembered client, lists the methods again, then removes the passkey
 from a password session and disconnects the client it enrolled.
 `npm run test:holder` claims a badge from the deployed
-test issuer as the account's `did:web` projection, checking the
-projection the identity domain serves, the issuer's `acceptedMethods`, and
+test issuer as the account's `did:web` projection (the holder where an
+issuer takes no `did:key`), checking the projection the identity domain
+serves, the issuer's `acceptedMethods`, the wallet's choice for them, and
 that the issued credential is bound to the account DID; nothing is stored.
+`npm run test:holder-key` runs the wallet's own claim and share code
+against the same issuer: two claims from a password session and one from a
+passkey session are issued to the account's one `did:key`, stored once; a
+presentation of all three is signed as it from either session and its
+proof verifies; and selections that include credentials issued to other
+identifiers are signed for the identifier that covers the most, with the
+others reported. Both need `BADGE_CLAIM_CODE`.
 `npm run test:replica` runs the local replica outside a
 browser (RxDB's memory storage) on a remembered session opened with a
 stand-in passkey: the first pull lists the seeded credential with its tag, a

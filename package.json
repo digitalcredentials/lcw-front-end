@@ -18,6 +18,7 @@
     "test:recovery": "tsx tests/scripts/recovery-demo.ts",
     "test:credentials": "tsx tests/scripts/credentials-demo.ts",
     "test:holder": "tsx tests/scripts/claim-web-holder.ts",
+    "test:holder-key": "tsx tests/scripts/holder-key.ts",
     "test:replica": "tsx tests/scripts/replica-demo.ts"
   },
   "dependencies": {

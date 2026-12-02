@@ -12,7 +12,8 @@ import PasswordInput from '../components/PasswordInput';
 import LoadingLabel from '../components/LoadingLabel';
 import { normalizeTags } from '../lib/credentials';
 import { parsePresentationRequest, matchesAnyExample, type ParsedPresentationRequest } from '../lib/vpRequest';
-import { loadWalletCredentials, presentationFor, type WalletCredential } from '../lib/present';
+import { loadWalletCredentials, presentationFor, unprovenIn, type WalletCredential } from '../lib/present';
+import type { Unproven } from '../lib/identity/holderChoice';
 import { credentialName, issuerName } from '../lib/linkedin';
 import { verifyForSharing } from '../lib/verify';
 import { suggestTag } from '../lib/collectionName';
@@ -45,6 +46,14 @@ type Phase =
   | { step: 'pick'; matches: WalletCredential[] }
   | { step: 'shared' }
   | { step: 'error'; failure: Failure };
+
+// Why the site may refuse a selected credential that the presentation does
+// not prove the wallet holds, as it reads after the credential's name
+const UNPROVEN: Record<Unproven, string> = {
+  'other-identifier': 'issued to a different identifier than the one your wallet will prove to this site',
+  'needs-passkey': "issued to your account's identifier, which your wallet can prove only after a passkey sign-in",
+  'no-key': 'your wallet has no key for the identifier it was issued to',
+};
 
 function exchangeUrlFrom(vpr: Record<string, unknown> | undefined): string | undefined {
   const interact = vpr?.interact as { service?: { type?: string; serviceEndpoint?: string }[] } | undefined;
@@ -281,8 +290,10 @@ export default function ChapiPage() {
   }
 
   // First step of sharing: verify every selected credential (verifier-core,
-  // the same checks VerifierPlus runs). Failures show a warning the user may
-  // share past; nothing is sent until then.
+  // the same checks VerifierPlus runs), and find which of them the
+  // presentation will not prove the wallet holds (it proves one identifier;
+  // src/lib/present.ts). Either shows a warning the user may share past;
+  // nothing is sent until then.
   async function share() {
     if (phase.step !== 'pick' || !requestRef.current || selected.size === 0) {
       return;
@@ -290,10 +301,16 @@ export default function ChapiPage() {
     setVerifying(true);
     try {
       const chosen = selectedCredentials();
-      const results = await Promise.all(chosen.map(({ credential }) => verifyForSharing(credential)));
-      const warnings = chosen.flatMap(({ credential }, index) =>
-        results[index].ok ? [] : [{ name: credentialName(credential), problems: results[index].problems }]
-      );
+      const { didAuth, challenge } = requestRef.current;
+      const [results, unproven] = await Promise.all([
+        Promise.all(chosen.map(({ credential }) => verifyForSharing(credential))),
+        unprovenIn({ credentials: chosen.map(({ credential }) => credential), didAuth, challenge }),
+      ]);
+      const warnings = chosen.flatMap(({ credential }, index) => {
+        const reason = unproven[index];
+        const problems = [...(results[index].ok ? [] : results[index].problems), ...(reason ? [UNPROVEN[reason]] : [])];
+        return problems.length ? [{ name: credentialName(credential), problems }] : [];
+      });
       if (warnings.length) {
         setShareWarnings(warnings);
         return;
@@ -494,7 +511,7 @@ export default function ChapiPage() {
                 {shareWarnings ? (
                   <div role="alert" className="bg-amber-50 border-2 border-amber-300 rounded-lg p-3 space-y-3">
                     <p className="text-sm font-semibold text-amber-800">
-                      Some selected credentials do not fully verify:
+                      Some selected credentials may not be accepted:
                     </p>
                     <ul className="space-y-1">
                       {shareWarnings.map(({ name, problems }) => (
@@ -504,7 +521,7 @@ export default function ChapiPage() {
                       ))}
                     </ul>
                     <p className="text-xs text-amber-800">
-                      Whoever receives them may not accept them. Share anyway?
+                      Share anyway?
                     </p>
                     <div className="flex gap-2">
                       <button
