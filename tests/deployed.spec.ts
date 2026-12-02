@@ -207,7 +207,8 @@ test('offers the welcome credential on first open after registration, with no br
     await dialog.getByRole('button', { name: 'Issue my credential' }).click();
     await expect(dialog.getByRole('heading', { name: 'Check your email' })).toBeVisible({ timeout: 30_000 });
     await expect(dialog).toContainText(ACCOUNT_EMAIL);
-    await expect(dialog).toContainText('choose Add to Web Wallet');
+    // The button's name as the badge claim page shows it
+    await expect(dialog).toContainText('choose Add to Learner Credential Web Wallet');
     await expect(page.getByText(/Enable your browser wallet/)).toHaveCount(0);
     expect(notified).toHaveLength(1);
     expect(notified[0]).toMatchObject({ name: 'Deployed Test', email: ACCOUNT_EMAIL });
