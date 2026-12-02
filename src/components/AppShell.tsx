@@ -39,8 +39,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(pathname.startsWith('/settings'));
   // 'unknown' until the CHAPI permission is queried; then reflects reality
   const [walletState, setWalletState] = useState<'unknown' | 'enabled' | 'disabled'>('unknown');
-  const [walletBusy, setWalletBusy] = useState(false);
+  // Which of the Settings actions on the browser wallet is running
+  const [walletBusy, setWalletBusy] = useState<false | 'toggle' | 'again'>(false);
   const [walletError, setWalletError] = useState<Failure | null>(null);
+  const [walletNotice, setWalletNotice] = useState('');
   // Settings → Download my data, Import my data
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -182,8 +184,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }
 
   async function toggleBrowserWallet() {
-    setWalletBusy(true);
+    setWalletBusy('toggle');
     setWalletError(null);
+    setWalletNotice('');
     try {
       if (walletState === 'enabled') {
         await unregisterWallet();
@@ -199,6 +202,27 @@ export default function AppShell({ children }: { children: ReactNode }) {
         return;
       }
       setWalletError(describeError('update-wallet', err));
+    } finally {
+      setWalletBusy(false);
+    }
+  }
+
+  // Enabling again while the wallet shows Enabled. The wallet cannot always
+  // see what the browser holds (src/lib/chapi.ts): in Safari, Enabled is the
+  // wallet's own note of having enabled it here, and the browser deletes
+  // the registration itself once the wallet chooser's site has gone a week
+  // unvisited. A website's chooser then has no wallet to list, and this
+  // puts the registration back. Where it is still there, nothing changes.
+  async function enableWalletAgain() {
+    setWalletBusy('again');
+    setWalletError(null);
+    setWalletNotice('');
+    try {
+      await registerWallet();
+      setWalletState('enabled');
+      setWalletNotice('Browser wallet enabled.');
+    } catch (err) {
+      setWalletError(describeError('enable-wallet', err));
     } finally {
       setWalletBusy(false);
     }
@@ -337,23 +361,44 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 {walletState === 'unknown' && <LoadingLabel label="Checking…" />}
               </p>
               {walletState === 'enabled' ? (
-                <button
-                  onClick={toggleBrowserWallet}
-                  disabled={walletBusy}
-                  title="Remove this wallet's registration with your browser (CHAPI)"
-                  className="block w-full text-left rounded-lg px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60 transition-colors"
-                >
-                  {walletBusy ? 'Working…' : 'Disable browser wallet'}
-                </button>
+                <>
+                  {/* Always offered while Enabled: the wallet cannot always
+                      see that the browser has dropped the registration
+                      (src/lib/chapi.ts) */}
+                  <p className="px-3 text-xs text-gray-500">
+                    If a website can&#39;t find your wallet, enable it again.
+                  </p>
+                  <button
+                    onClick={enableWalletAgain}
+                    disabled={walletBusy !== false}
+                    title="Register this wallet with your browser again (CHAPI)"
+                    className="block w-full text-left rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 disabled:text-gray-400 transition-colors"
+                  >
+                    {walletBusy === 'again' ? 'Working…' : 'Enable browser wallet again'}
+                  </button>
+                  <button
+                    onClick={toggleBrowserWallet}
+                    disabled={walletBusy !== false}
+                    title="Remove this wallet's registration with your browser (CHAPI)"
+                    className="block w-full text-left rounded-lg px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60 transition-colors"
+                  >
+                    {walletBusy === 'toggle' ? 'Working…' : 'Disable browser wallet'}
+                  </button>
+                </>
               ) : (
                 <button
                   onClick={toggleBrowserWallet}
-                  disabled={walletBusy || walletState === 'unknown'}
+                  disabled={walletBusy !== false || walletState === 'unknown'}
                   title="Register this wallet with your browser so issuer sites can offer it (CHAPI)"
                   className="block w-full text-left rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 disabled:text-gray-400 transition-colors"
                 >
                   {walletBusy ? 'Working…' : 'Enable browser wallet'}
                 </button>
+              )}
+              {walletNotice && (
+                <p role="status" className="px-3 text-xs text-green-700">
+                  {walletNotice}
+                </p>
               )}
               {walletError && (
                 <div role="alert" className="px-3 text-xs text-red-600">
