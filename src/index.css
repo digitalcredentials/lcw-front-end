@@ -1,1 +1,26 @@
 @import "tailwindcss";
+
+/*
+ * Safari on iPhone and iPad zooms the page in when someone taps into a text
+ * box whose text is smaller than 16px, and doesn't zoom back out (#283). The
+ * wallet's text boxes use text-sm (14px), so they get 16px here on phone-sized
+ * screens (below md) and, at any width, on devices used mainly by touch (a
+ * phone turned sideways is wider than md, and so is an iPad). Computers with
+ * a mouse or trackpad keep the element's own size from md up. This rule sits
+ * outside Tailwind's layers, so it wins over text-sm or text-xs on the element.
+ * The JSON editor (vanilla-jsoneditor) sets its own sizes, through its own
+ * variables: its editing area (--jse-font-size-mono, 14px) and the Search and
+ * Replace boxes in its text view (--jse-font-size-text-mode-search, 12.8px).
+ */
+@media (width < 48rem), (pointer: coarse) {
+  :root {
+    --jse-font-size-mono: 16px;
+    --jse-font-size-text-mode-search: 16px;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
