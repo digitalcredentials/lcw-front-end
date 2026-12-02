@@ -235,6 +235,39 @@ test('lists the sign-in credentials under Settings, and adds a passkey there', a
   }
 });
 
+// The wallet cannot always see that the browser has dropped its
+// registration with the wallet chooser (Safari deletes it after a week;
+// src/lib/chapi.ts), so enabling again is offered whenever Settings shows
+// Enabled. The chooser's own windows belong to another site, so the test
+// answers the permission request where the wallet makes it.
+test('offers to enable the browser wallet again while it shows Enabled', async ({ page }) => {
+  // The wallet's own note of having been enabled in this browser
+  await page.addInitScript(() => localStorage.setItem('lcw_chapi_registered', 'true'));
+  await logIn(page);
+  type Polyfilled = { credentialsPolyfill?: { permissions: { request: (desc: unknown) => Promise<{ state: string }> } } };
+  await page.waitForFunction(() => Boolean((navigator as unknown as Polyfilled).credentialsPolyfill));
+  await page.evaluate(() => {
+    const asked: unknown[] = [];
+    (window as unknown as { asked: unknown[] }).asked = asked;
+    (navigator as unknown as Required<Polyfilled>).credentialsPolyfill.permissions.request = async (desc) => {
+      asked.push(desc);
+      return { state: 'granted' };
+    };
+  });
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByText('Browser wallet: Enabled')).toBeVisible();
+  await expect(page.getByText("If a website can't find your wallet, enable it again.")).toBeVisible();
+  // Both actions, where there used to be Disable alone
+  await expect(page.getByRole('button', { name: 'Disable browser wallet' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enable browser wallet again' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Browser wallet enabled.' })).toBeVisible();
+  // It asked the browser's wallet chooser to register the wallet again
+  expect(await page.evaluate(() => (window as unknown as { asked: unknown[] }).asked)).toEqual([{ name: 'credentialhandler' }]);
+  await expect(page.getByText('Browser wallet: Enabled')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('the register page asks about news and updates, unticked', async ({ page }) => {
   await page.goto(`${DEPLOYED_URL}/#/register`);
   const contact = page.getByLabel('Contact me with news and updates');

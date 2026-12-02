@@ -327,7 +327,14 @@ encrypted (EDV over WAS); the server stores ciphertext it cannot read.
 - **CHAPI** (`src/chapi/`, `src/lib/claim.ts`, `src/lib/claimed.ts`, `src/lib/present.ts`,
   `src/lib/chapi.ts`): **Settings → Enable browser wallet** registers the
   wallet with the [authn.io](https://authn.io) mediator (a once-per-session
-  prompt also offers it when the wallet opens unregistered). When an issuer
+  prompt also offers it when the wallet opens unregistered). While Settings
+  shows the browser wallet Enabled it also offers **Enable browser wallet
+  again**: the wallet cannot always see whether the browser still holds the
+  registration (in Safari it goes by its own note of having enabled it,
+  and Safari deletes the mediator's record after seven days of use without
+  a visit to the mediator's site), and a website's wallet chooser then says
+  "your browser has unregistered your credential wallet". Enabling again
+  puts the registration back. When an issuer
   page offers a credential, the mediator opens `chapi.html` (a second Vite
   entry rendering `src/chapi/ChapiPage.tsx`), which runs the
   [VC API exchange](https://www.w3.org/TR/vcalm-1.0/#workflows-and-exchanges):
@@ -459,7 +466,9 @@ Opt-in smoke tests against a deployed instance: login and the credentials
 list with its tags, opening and verifying a credential,
 sharing to LinkedIn, the My Credentials and title navigation resets, the
 welcome-credential dialog, the sign-in credentials
-page, a passkey added at sign-in that keeps the browser signed in until it
+page, the offer under Settings to enable the browser wallet again while it
+shows Enabled (the test answers the permission request in place of the
+wallet chooser, which is another site's window), a passkey added at sign-in that keeps the browser signed in until it
 is forgotten (a virtual authenticator with the PRF extension, through the
 Chrome DevTools Protocol), the Connected wallets page listing that
 browser, the local replica keeping that browser's list in step with the
