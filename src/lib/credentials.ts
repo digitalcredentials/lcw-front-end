@@ -29,7 +29,9 @@ import { normalizeTags } from './tags'
 //
 //   Trash  a deleted credential's body and tags, until it is restored (as
 //          a new resource) or deleted for good
-//   dids   the holder keys of credentials claimed with a did:key
+//   dids   the account's own did:key, which credentials are claimed with
+//          (src/lib/holderKey.ts), and the key of each credential claimed
+//          before the account had one
 //
 // These are the direct primitives over the Space, by resource id; the
 // credential store (src/lib/credentialStore.ts) keys them by content cid.

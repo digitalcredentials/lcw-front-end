@@ -1,7 +1,10 @@
 // Claims a badge from the deployed test issuer as an account's did:web
 // projection (the account is one the run makes and deletes,
 // tests/helpers/testAccount.ts), the way src/lib/claim.ts does when an
-// issuer accepts did:web:
+// issuer accepts did:web and no did:key. (The test issuer takes both, and
+// the wallet answers it with the account's did:key: holder-key.ts runs
+// that. This script signs as the did:web all the same, since the issuer
+// takes it, to keep the path checked.)
 // signs in as a remembered client (a passkey credential added for the run,
 // since only a session signed in with a passkey signs as the account),
 // checks the projection the PWS server serves beside the log, creates an
@@ -15,7 +18,7 @@ import { Ed25519Signature2020 } from '@interop/ed25519-signature'
 import { securityLoader } from '@interop/security-document-loader'
 import jsigs from '@interop/jsonld-signatures'
 import { clientSigningKeyMultibase } from '@interop/wallet-core/webvh'
-import { addPasskeyCredential, acceptedMethodsOf, chooseAccountMethod, holderSigner, loginWithPassphrase, memoryClientKeyStore, requireTransient, sessionAgents, webDidOf } from '../../src/lib/identity'
+import { addPasskeyCredential, acceptedMethodsOf, chooseHolder, holderSigner, loginWithPassphrase, memoryClientKeyStore, requireTransient, sessionAgents, webDidOf } from '../../src/lib/identity'
 import { randomBytes } from '../../src/lib/identity/bytes'
 import { withTestAccount } from '../helpers/testAccount'
 
@@ -63,8 +66,14 @@ await withTestAccount('web-holder', async ({ email, passphrase, config }) => {
   }
   const accepted = acceptedMethodsOf(vpr)
   check('the issuer states the DID methods it accepts', accepted.length > 0, accepted.join(', ') || 'none')
-  const method = chooseAccountMethod(accepted, session) ?? 'web'
-  check('the wallet would answer with an account DID', chooseAccountMethod(accepted, session) !== null, method)
+  check('the issuer takes a did:web', accepted.includes('web'))
+  // Where an issuer takes a did:key the wallet answers with the account's;
+  // one that takes only a did:web gets the projection, from a session
+  // opened with a passkey
+  check("the wallet answers this issuer with the account's did:key", chooseHolder(accepted, session.kind).use === 'key')
+  const withoutKey = chooseHolder(accepted.filter((name) => name !== 'key'), session.kind)
+  check('an issuer that takes no did:key gets an account DID', withoutKey.use === 'account', JSON.stringify(withoutKey))
+  const method = withoutKey.use === 'account' ? withoutKey.method : 'web'
 
   const { did: holderDid, signer } = await holderSigner(session, method)
   const signedVp = await jsigs.sign(

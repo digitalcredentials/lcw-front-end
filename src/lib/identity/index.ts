@@ -520,7 +520,8 @@ export { KEYRING_KDF, PASSKEY_KDF }
 export { getSession, setSession, clearSession, sessionAgents, sessionEncryption, sessionKeyAgreementKey, sessionSpaceUrl, sessionVaultKeys, sessionReachesOtherSpaces } from './session'
 export type { Session, TransientSession, RememberedSession } from './session'
 export { passkeySupported, PasskeyCancelledError, PasskeyUnsupportedError } from './passkey'
-export { acceptedMethodsOf, chooseAccountMethod, accountDid, accountMethodOf, holderSigner, webDidOf } from './holder'
+export { accountDid, accountMethodOf, holderSigner, webDidOf } from './holder'
+export { acceptedMethodsOf, chooseHolder, type HolderChoice } from './holderChoice'
 export type { AccountDidMethod, HolderSigner } from './holder'
 export { AccountExistsError, TransientLoginUnavailableError }
 export { memoryClientKeyStore } from './clientKeyRecord'
