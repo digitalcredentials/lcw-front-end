@@ -4,6 +4,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPage from './pages/ForgotPage'
 import WalletPage from './pages/WalletPage'
+import RequestPage from './pages/RequestPage'
 import PluginPage from './pages/PluginPage'
 import CredentialsPage from './pages/CredentialsPage'
 import WalletsPage from './pages/WalletsPage'
@@ -67,6 +68,9 @@ function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot" element={<ForgotPage />} />
+        {/* A claim link from an issuer's page. Not behind the sign-in gate:
+            the page asks first, then confirms who is there itself. */}
+        <Route path="/request" element={<RequestPage />} />
         <Route
           path="/files"
           element={
