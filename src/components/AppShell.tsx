@@ -467,7 +467,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 <p className="text-sm text-gray-600 mb-5">
                   We have emailed a claim link for your welcome credential to{' '}
                   <span className="font-medium text-gray-800">{getEmail()}</span>.
-                  Open the link and choose <span className="font-medium">Add to Web Wallet</span> to
+                  Open the link and choose{' '}
+                  <span className="font-medium">Add to Learner Credential Web Wallet</span> to
                   add it to this wallet.
                 </p>
                 <div className="flex justify-end">
