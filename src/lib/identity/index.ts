@@ -9,6 +9,7 @@ import { openTransientSession, TransientLoginUnavailableError } from './transien
 import { openRememberedSession } from './remembered'
 import { addStandingCredential } from './standing'
 import { signUp, AccountExistsError } from './signup'
+import type { SignupProgress } from './signupProgress'
 import { clearPendingSpace, cleanUpPendingSpaces } from './pendingSpaces'
 import { issueRecoveryCode, recoverWithCode } from './recovery'
 import { upsertMethod, upsertPassphraseMethod, emptyRegistry, type UnlockMethod } from './unlockMethods'
@@ -74,16 +75,16 @@ export async function registerAccount({
   registrationCode,
   contactOptIn,
   config,
-  onStage,
+  onProgress,
 }: {
   email: string
   passphrase: string
   registrationCode: string
   contactOptIn?: boolean
   config: IdentityConfig
-  onStage?: (stage: string) => void
+  onProgress?: (progress: SignupProgress) => void
 }): Promise<string> {
-  const { message } = await signUp({ email, passphrase, registrationCode, contactOptIn, config, onStage })
+  const { message } = await signUp({ email, passphrase, registrationCode, contactOptIn, config, onProgress })
   return message
 }
 

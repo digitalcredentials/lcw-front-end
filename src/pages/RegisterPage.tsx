@@ -3,6 +3,7 @@ import Brand from '../components/Brand';
 import PasswordInput from '../components/PasswordInput';
 import { Link, useSearchParams } from 'react-router-dom';
 import { registerAccount } from '../lib/identity';
+import { SIGNUP_START, type SignupProgress } from '../lib/identity/signupProgress';
 import { identityConfig } from '../lib/identity/config';
 import { SUPPORT_EMAIL, isRegistrationCodeRefused } from '../lib/identity/provision';
 import { markWelcomePending } from '../lib/welcome';
@@ -27,8 +28,9 @@ export default function RegisterPage() {
   const [submitted, setSubmitted] = useState<{ message: string; email: string } | null>(null);
   const [loading, setLoading] = useState(false);
   // Registration mints the account's keys, creates its space and publishes
-  // its identity, so it takes a few seconds; the stage names what is happening
-  const [stage, setStage] = useState('');
+  // its identity, so it takes a few seconds; the button names which of three
+  // steps is under way and a bar shows how far the work has got (#289)
+  const [progress, setProgress] = useState<SignupProgress>(SIGNUP_START);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -40,6 +42,7 @@ export default function RegisterPage() {
       return;
     }
 
+    setProgress(SIGNUP_START);
     setLoading(true);
 
     try {
@@ -51,7 +54,7 @@ export default function RegisterPage() {
         registrationCode,
         contactOptIn,
         config: identityConfig(),
-        onStage: setStage,
+        onProgress: setProgress,
       });
       setSubmitted({ message, email });
       // The first signed-in open on this browser offers the welcome credential.
@@ -192,8 +195,30 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-medium text-sm rounded-lg px-4 py-2.5 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
           >
-            {loading ? `${stage || 'Creating account'}…` : 'Create account'}
+            {loading ? `${progress.label}…` : 'Create account'}
           </button>
+
+          {loading && (
+            <div
+              role="progressbar"
+              aria-label="Creating your account"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress.fraction * 100)}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-indigo-100"
+            >
+              <div
+                className="h-full rounded-full bg-indigo-600 transition-[width] duration-300 motion-reduce:transition-none"
+                style={{ width: `${progress.fraction * 100}%` }}
+              />
+            </div>
+          )}
+          {/* A disabled button's text is not read out as it changes, so each
+              step is also said here. Always in the page, so a screen reader
+              is already watching it when the first step arrives */}
+          <p role="status" className="sr-only">
+            {loading ? `${progress.label}…` : ''}
+          </p>
         </form>
         </>
         )}

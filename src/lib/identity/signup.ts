@@ -1,6 +1,8 @@
 import { PwsClient } from '@interop/pws-client'
 import {
   CLIENT_ANNEX_SPACE_TYPE,
+  CREDENTIAL_ANCHORED_ESTABLISHMENT_STAGES,
+  CREDENTIAL_ANCHORED_ESTABLISHMENT_STAGE_ALIASES,
   assertHostClaimsClientAnnexProfile,
   establishCredentialAnchoredAccount,
   ladderVmAgent,
@@ -14,6 +16,7 @@ import { accountCollectionStores, userKeyRosterDescriptorStore, userKeyRosterLog
 import { WALLET_SPACE_NAME } from '@interop/wallet-core/space'
 import { memoryResourceLogPinStore } from '@interop/vh-resource-log'
 import { passphraseCredential, type UnlockCredential } from './credential'
+import { signupProgressTracker, type SignupProgress } from './signupProgress'
 import { RegistrationCodeRefusedError, createAccountSpace, createSpaceUnderAccount, spaceCreationBy, type Provisioning } from './provision'
 import { bindStandingRecord, fetchStandingRecord, pointerOf } from './records'
 import { emptyRegistry, standingFieldsOf, updateUnlockMethods, upsertPassphraseMethod } from './unlockMethods'
@@ -82,7 +85,7 @@ export async function signUp({
   registrationCode,
   contactOptIn = false,
   config,
-  onStage,
+  onProgress,
 }: {
   email: string
   passphrase: string
@@ -91,7 +94,8 @@ export async function signUp({
   // back end with the account
   contactOptIn?: boolean
   config: SignupConfig
-  onStage?: (stage: string) => void
+  // The step being worked on and how far along the work is, for the page
+  onProgress?: (progress: SignupProgress) => void
 }): Promise<SignupResult> {
   const { serverUrl } = config
   const serviceDescription = await serviceDescriptionFor(serverUrl)
@@ -99,7 +103,12 @@ export async function signUp({
   // only a server enforcing the client-annex clause bounds
   assertHostClaimsClientAnnexProfile({ serviceDescription })
 
-  onStage?.('Deriving your passphrase key')
+  const progress = signupProgressTracker({
+    establishmentStages: CREDENTIAL_ANCHORED_ESTABLISHMENT_STAGES,
+    aliases: CREDENTIAL_ANCHORED_ESTABLISHMENT_STAGE_ALIASES,
+    onProgress,
+  })
+  progress.reach('passphrase')
   const credential = await passphraseCredential(passphrase)
   if (await fetchStandingRecord({ credential, serverUrl })) {
     throw new AccountExistsError()
@@ -116,7 +125,7 @@ export async function signUp({
 
   const underAccount = (config.provisioning ?? 'account') === 'account'
   if (underAccount) {
-    onStage?.('Creating your storage space')
+    progress.reach('storage')
     await createAccountSpace({ zcapClient: bootstrapZcap, serverUrl, registrationCode, id: spaceId, controller: bootstrapDid, name: WALLET_SPACE_NAME, type: ['Space'] })
     await createSpaceUnderAccount({ zcapClient: bootstrapZcap, serverUrl, accountSpaceId: spaceId, id: annexSpaceId, controller: bootstrapDid, name: ANNEX_SPACE_NAME, type: [...CLIENT_ANNEX_SPACE_TYPE] })
   }
@@ -133,7 +142,7 @@ export async function signUp({
   const idStore = pwsWebvhIdStore({ pws: bootstrapPws, spaceId, pinStore: pins })
   let message = ''
 
-  onStage?.('Publishing your identity')
+  progress.reach('identity')
   const establishment = await establishCredentialAnchoredAccount({
     baseServerUrl: serverUrl,
     spaceId,
@@ -162,7 +171,7 @@ export async function signUp({
     lowEntropy: true,
     delegatedClients: sibling,
     beforePromotion: async ({ pws, userKey, did, establishment: partial }) => {
-      onStage?.('Registering the account')
+      progress.reach('register')
       // The registry entry for the passphrase, in the last root-invocation
       // window under the bootstrap did:key
       await updateUnlockMethods({
@@ -195,10 +204,11 @@ export async function signUp({
         message = body.message ?? 'Registration started. Check your email for a confirmation link.'
       }
     },
-    onStage: (stage) => onStage?.(`Setting up your account (${stage})`),
+    onStage: (stage) => progress.establishment(stage),
   })
   if (establishment.did !== pointer.did && pointer.did !== undefined) {
     throw new Error('The establishment published a different account than the pointer names.')
   }
+  progress.done()
   return { credential, establishment, message }
 }
