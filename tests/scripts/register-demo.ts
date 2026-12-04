@@ -31,6 +31,6 @@ const message = await registerAccount({
     apiBase: (process.env.API_BASE ?? 'https://api.lcw-sandbox.org').replace(/\/+$/, ''),
     serverUrl: (process.env.WAS_URL ?? 'https://was.lcw-sandbox.org').replace(/\/+$/, ''),
   },
-  onStage: (stage) => console.log(`${stage}…`),
+  onProgress: ({ label, fraction }) => console.log(`${label}… ${Math.round(fraction * 100)}%`),
 })
 console.log(message)
